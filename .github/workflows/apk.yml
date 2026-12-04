@@ -1,0 +1,61 @@
+# Kasa Excel telefon uygulamasini (APK) GitHub'in ucretsiz bilgisayarinda derler.
+# Expo hesabi veya gizli anahtar gerekmez.
+# Sonuc: deponun "Releases" bolumunde indirilebilir KasaExcel.apk
+
+name: Kasa Excel APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Paketleri kur
+        run: npm ci --no-audit --no-fund
+
+      - name: Android projesini olustur
+        env:
+          CI: "1"
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: APK derle
+        working-directory: android
+        env:
+          NODE_ENV: production
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx4g" -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/KasaExcel.apk"
+
+      - name: Derlenen APK'yi sakla
+        uses: actions/upload-artifact@v4
+        with:
+          name: KasaExcel-APK
+          path: KasaExcel.apk
+
+      - name: Indirme sayfasina koy (Releases)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: Kasa Excel ${{ github.run_number }}
+          body: Telefona indirip kurmak icin KasaExcel.apk dosyasina dokun.
+          files: KasaExcel.apk
