@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kasa Görüntüsü → Excel</title>
+<style>
+:root{
+  --bg:#f3f6f5; --surface:#ffffff; --ink:#14211e; --muted:#5b6b67; --line:#d5dfdc;
+  --accent:#1d6f42; --accent-ink:#ffffff; --accent-soft:#e1efe6;
+  --warn:#9a5b00; --warn-soft:#fff3dc; --bad:#b3261e; --bad-soft:#fde7e5; --ok:#1d6b3a; --ok-soft:#e3f3e8;
+  --cell-hl:#fffbd6;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#0e1514; --surface:#16201e; --ink:#e3ecea; --muted:#9aaba7; --line:#2a3836;
+  --accent:#5cc98a; --accent-ink:#06201c; --accent-soft:#183326;
+  --warn:#f0b35a; --warn-soft:#33270f; --bad:#ff8a80; --bad-soft:#3a1a18; --ok:#7fd49b; --ok-soft:#14301f;
+  --cell-hl:#2e2c14; color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.5;padding:16px 14px 48px}
+.wrap{max-width:980px;margin:0 auto;display:grid;gap:18px}
+header h1{font-size:1.45rem;margin:0;font-weight:700;letter-spacing:-.01em}
+header p{margin:4px 0 0;color:var(--muted)}
+.drop{border:2px dashed var(--line);border-radius:14px;background:var(--surface);padding:24px 16px;text-align:center;display:grid;gap:10px;justify-items:center}
+.drop strong{font-size:1.05rem}
+.drop small{color:var(--muted)}
+.btn{font:inherit;font-weight:600;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:10px 16px;min-height:44px}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn:disabled{opacity:.5}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.strip{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+.thumb{position:relative;flex:0 0 auto;width:92px}
+.thumb img{width:92px;height:130px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block}
+.thumb button{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:none;background:var(--surface);color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.thumb .st{font-size:.72rem;color:var(--muted);text-align:center;margin-top:3px;font-family:var(--mono)}
+.status{font-size:.9rem;color:var(--muted);flex-basis:100%}
+.status.err{color:var(--bad)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px;min-width:0}
+.card h2{margin:0;font-size:1.15rem}
+.card h2[contenteditable]{border-bottom:1px dashed var(--line)}
+.card .meta{color:var(--muted);font-size:.88rem;font-family:var(--mono)}
+.check{display:flex;flex-wrap:wrap;gap:8px}
+.pill{font-size:.82rem;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.bad{background:var(--bad-soft);color:var(--bad)}
+.notes{margin:0;padding-left:18px;font-size:.9rem}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse}
+.xl table{width:auto;table-layout:fixed;font-family:Calibri,Carlito,var(--sans);font-size:.74rem;background:#fff;color:#000}
+.xl td{border:none;padding:2px 5px;white-space:normal;text-align:center;overflow:hidden;height:20px}
+.xl td.b{border:1px solid #8c8c8c}
+.xl td.num{text-align:right;font-variant-numeric:tabular-nums}
+.xl td[contenteditable]:focus{outline:2px solid var(--accent);outline-offset:-2px}
+details summary{cursor:pointer;color:var(--muted);font-size:.9rem}
+details img{max-width:100%;border:1px solid var(--line);border-radius:8px;margin-top:8px}
+.hint{font-size:.82rem;color:var(--muted)}
+.sample-tag{font-size:.72rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--warn);background:var(--warn-soft);padding:2px 8px;border-radius:6px;justify-self:start}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Kasa Görüntüsü → Excel</h1>
+    <p>Kasa ekran görüntülerini seç; telefon yazıları okur, renkleri ve yerleşimi görüntüden çıkarır, aynı görünümde Excel'e çevirir. Hücreye dokunup düzeltebilirsin.</p>
+  </header>
+
+  <section class="drop">
+    <strong>Ekran görüntüsü seç</strong>
+    <small>Birden fazla görüntü seçebilirsin. İnternet gerekmez.</small>
+    <button class="btn primary" id="pick" type="button">Görüntü seç</button>
+  </section>
+
+  <div class="strip" id="strip" hidden></div>
+
+  <div class="row">
+    <button class="btn primary" id="dl" type="button" disabled>Excel'e kaydet</button>
+    <button class="btn" id="clear" type="button" hidden>Temizle</button>
+    <span class="status" id="status"></span>
+  </div>
+
+  <div id="results"></div>
+</div>
+
+<script>/*EXCELJS*/</script>
+<script>
+const $=s=>document.querySelector(s);
+const state={items:[]}; // {id,ad,src,status,data}
+const rn=m=>window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify(m));
+
+const ISLETMELER=["Dolphin","MOY","Moy","Alphi","Deniz Market","Kıvanç Market","Kivanc Market","Churroll","The Churroll"];
+const AYLAR=["ocak","şubat","mart","nisan","mayıs","haziran","temmuz","ağustos","eylül","ekim","kasım","aralık"];
+
+const colL=n=>{let s="";while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
+const parseRef=ref=>{const m=/^([A-Z]+)(\d+)$/.exec(ref);let c=0;for(const ch of m[1])c=c*26+ch.charCodeAt(0)-64;return{r:+m[2],c}};
+function fmt(v){return typeof v==="number"?v.toLocaleString("tr-TR",{minimumFractionDigits:2,maximumFractionDigits:2}):(v??"")}
+function parseNum(t){t=String(t).trim();if(t==="")return null;const n=Number(t.replace(/\s/g,"").replace(/\./g,"").replace(",","."));return isNaN(n)?t:n}
+function setStatus(t,err){const s=$("#status");s.textContent=t;s.classList.toggle("err",!!err)}
+const hex=h=>typeof h==="string"&&/^#?[0-9a-fA-F]{6}$/.test(h)?h.replace("#","").toUpperCase():null;
+
+/* ---------- Görüntüden tablo kurma ---------- */
+
+const median=a=>{if(!a.length)return 0;const s=[...a].sort((x,y)=>x-y);return s[Math.floor(s.length/2)]};
+const toHex=(r,g,b)=>[r,g,b].map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,"0")).join("").toUpperCase();
+const cdist=(a,b)=>Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1])+Math.abs(a[2]-b[2]);
+
+// OCR'nin karıştırdığı karakterleri sayılarda düzelt, Türkçe sayı biçimini çöz
+function deger(txt){
+  let t=String(txt).replace(/\s+/g," ").trim();
+  if(!t)return null;
+  let s=t.replace(/₺|TL|tl/g,"").replace(/\s/g,"");
+  if(/^[-+]?[\dOoIlSB.,]+$/.test(s) && /\d/.test(s) && (s.match(/\d/g).length>=s.replace(/[.,-]/g,"").length*0.6)){
+    s=s.replace(/[Oo]/g,"0").replace(/[Il]/g,"1").replace(/S/g,"5").replace(/B/g,"8");
+    if(/^[-+]?\d{1,3}(\.\d{3})*(,\d+)?$/.test(s)||/^[-+]?\d+(,\d+)?$/.test(s)){
+      const n=Number(s.replace(/\./g,"").replace(",","."));if(!isNaN(n))return n;
+    }
+    if(/^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)){const n=Number(s.replace(/,/g,""));if(!isNaN(n))return n}
+    if(/^[-+]?\d+\.\d{1,2}$/.test(s)){const n=Number(s);if(!isNaN(n))return n}
+  }
+  return t;
+}
+
+function tepeler(say,esik,birlestir){
+  const p=[];
+  for(let i=1;i<say.length-1;i++){
+    if(say[i]>=esik&&say[i]>=say[i-1]&&say[i]>=say[i+1])p.push(i);
+  }
+  const out=[];
+  for(const x of p){ if(out.length&&x-out[out.length-1].son<=birlestir){const o=out[out.length-1];o.son=x;if(say[x]>o.max){o.max=say[x];o.x=x}} else out.push({x,son:x,max:say[x]}) }
+  return out.map(o=>o.x);
+}
+
+function resimYukle(src){return new Promise((ok,hata)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=()=>hata(new Error("Görüntü açılamadı"));im.src=src})}
+
+// ocr: [{t, k:[left,top,w,h], e:[{t,k}]}] (görüntünün piksel koordinatlarında)
+async function tabloKur(src,ocr,ad){
+  const im=await resimYukle(src);
+  const olcek=Math.min(1,2200/Math.max(im.naturalWidth,im.naturalHeight));
+  const W=Math.round(im.naturalWidth*olcek),H=Math.round(im.naturalHeight*olcek);
+  const cv=document.createElement("canvas");cv.width=W;cv.height=H;
+  const cx=cv.getContext("2d",{willReadFrequently:true});cx.drawImage(im,0,0,W,H);
+  const px=cx.getImageData(0,0,W,H).data;
+  const P=(x,y)=>{const i=(y*W+x)*4;return[px[i],px[i+1],px[i+2]]};
+
+  // kelime kutuları
+  const kel=[];
+  for(const l of ocr||[]){
+    const els=(l.e&&l.e.length)?l.e:[{t:l.t,k:l.k}];
+    for(const e of els){ if(!e.k||!String(e.t||"").trim())continue;
+      const [x,y,w,h]=e.k.map(v=>v*olcek);
+      kel.push({t:String(e.t).trim(),x,y,w,h,cx:x+w/2,cy:y+h/2}); }
+  }
+  if(!kel.length)throw new Error("Görüntüde yazı bulunamadı");
+  const hMed=median(kel.map(k=>k.h))||12;
+
+  // yazıları maskele
+  const mask=new Uint8Array(W*H);
+  const pay=Math.max(2,Math.round(hMed*0.15));
+  for(const k of kel){
+    const x0=Math.max(0,Math.floor(k.x-pay)),x1=Math.min(W-1,Math.ceil(k.x+k.w+pay));
+    const y0=Math.max(0,Math.floor(k.y-pay)),y1=Math.min(H-1,Math.ceil(k.y+k.h+pay));
+    for(let y=y0;y<=y1;y++)mask.fill(1,y*W+x0,y*W+x1+1);
+  }
+  const ESIK=45;
+  const kenarV=(x,y)=>!mask[y*W+x]&&!mask[y*W+x+1]&&cdist(P(x,y),P(x+1,y))>ESIK;
+  const kenarH=(x,y)=>!mask[y*W+x]&&!mask[(y+1)*W+x]&&cdist(P(x,y),P(x,y+1))>ESIK;
+
+  // satır/sütun çizgilerini bul
+  const vs=new Int32Array(W),hs=new Int32Array(H);
+  for(let y=0;y<H;y++)for(let x=0;x<W-1;x++)if(kenarV(x,y))vs[x]++;
+  for(let y=0;y<H-1;y++)for(let x=0;x<W;x++)if(kenarH(x,y))hs[y]++;
+  const minUz=Math.max(14,hMed*1.6);
+  let sx=tepeler(vs,minUz,Math.max(3,hMed*0.3));
+  let sy=tepeler(hs,minUz,Math.max(3,hMed*0.3));
+
+  // yazıların kapladığı alana göre sınırla
+  const tx0=Math.min(...kel.map(k=>k.x)),tx1=Math.max(...kel.map(k=>k.x+k.w));
+  const ty0=Math.min(...kel.map(k=>k.y)),ty1=Math.max(...kel.map(k=>k.y+k.h));
+
+  // yedek yöntem: çizgi azsa yazı boşluklarından sütun/satır çıkar
+  const yedekSatir=()=>{
+    const s=[...kel].sort((a,b)=>a.cy-b.cy);const gr=[];
+    for(const k of s){const g=gr[gr.length-1];if(g&&Math.abs(k.cy-g.cy)<hMed*0.6){g.l.push(k);g.cy=(g.cy*(g.l.length-1)+k.cy)/g.l.length}else gr.push({cy:k.cy,l:[k]})}
+    const out=[Math.max(0,ty0-hMed*0.4)];
+    for(let i=1;i<gr.length;i++)out.push((Math.max(...gr[i-1].l.map(k=>k.y+k.h))+Math.min(...gr[i].l.map(k=>k.y)))/2);
+    out.push(Math.min(H-1,ty1+hMed*0.4));return out;
+  };
+  const yedekSutun=()=>{
+    const dolu=new Uint8Array(W);for(const k of kel)for(let x=Math.floor(k.x);x<=Math.ceil(k.x+k.w)&&x<W;x++)dolu[x]=1;
+    const out=[Math.max(0,tx0-4)];let bas=-1;
+    for(let x=Math.floor(tx0);x<=Math.ceil(tx1)&&x<W;x++){
+      if(!dolu[x]){if(bas<0)bas=x}else{if(bas>=0&&x-bas>=hMed*0.9)out.push((bas+x)/2);bas=-1}
+    }
+    out.push(Math.min(W-1,tx1+4));return out;
+  };
+  const notlar=[];
+  if(sx.length<3){sx=yedekSutun();notlar.push("Sütun çizgileri bulunamadı; sütunlar yazı boşluklarından ayrıldı.")}
+  if(sy.length<3){sy=yedekSatir();notlar.push("Satır çizgileri bulunamadı; satırlar yazı hizasından ayrıldı.")}
+
+  // yazıların dışına taşan uçları ekle
+  if(tx0<sx[0]-2)sx.unshift(Math.max(0,tx0-4));
+  if(tx1>sx[sx.length-1]+2)sx.push(Math.min(W-1,tx1+4));
+  if(ty0<sy[0]-2)sy.unshift(Math.max(0,ty0-4));
+  if(ty1>sy[sy.length-1]+2)sy.push(Math.min(H-1,ty1+4));
+
+  // çok dar aralıkları (çift çizgi) birleştir
+  const sadele=(a,min)=>{const o=[a[0]];for(let i=1;i<a.length;i++){if(a[i]-o[o.length-1]>=min)o.push(a[i]);else o[o.length-1]=(o[o.length-1]+a[i])/2}return o};
+  sx=sadele(sx,Math.max(6,hMed*0.6));sy=sadele(sy,Math.max(6,hMed*0.6));
+  const R=sy.length-1,C=sx.length-1;
+  if(R<1||C<1)throw new Error("Tablo yapısı çıkarılamadı");
+
+  const satirBul=y=>{for(let r=0;r<R;r++)if(y<sy[r+1])return r;return R-1};
+  const sutunBul=x=>{for(let c=0;c<C;c++)if(x<sx[c+1])return c;return C-1};
+
+  // bir sütun sınırı (sx[c]) r satırında gerçekten çizili mi?
+  const sinirVar=(c,r)=>{
+    const x=Math.round(sx[c]),y0=Math.ceil(sy[r])+2,y1=Math.floor(sy[r+1])-2;let bak=0,var_=0;
+    for(let y=y0;y<=y1;y++){let m=true,e=false;
+      for(let d=-2;d<=2;d++){const xx=x+d;if(xx<0||xx>=W-1)continue;if(!mask[y*W+xx])m=false;if(kenarV(xx,y))e=true}
+      if(m)continue;bak++;if(e)var_++}
+    if(bak<(y1-y0+1)*0.3)return true;
+    return var_>=bak*0.4;
+  };
+
+  // kelimeleri hücrelere dağıt; satırda sınırı olmayan yerlerde birleşik hücre kur
+  const hucre=new Map(); // "r,c" -> {kel:[],c2}
+  const birlesik=[];
+  for(let r=0;r<R;r++){
+    const satirKel=kel.filter(k=>satirBul(k.cy)===r).sort((a,b)=>a.x-b.x);
+    // segmentler
+    let seg=[[0,0]];
+    for(let c=1;c<C;c++){
+      const gecen=satirKel.some(k=>k.x<sx[c]-2&&k.x+k.w>sx[c]+2);
+      if(gecen)seg[seg.length-1][1]=c;
+      else seg.push([c,c]);
+    }
+    // yazılı segmenti, çizgisi olmayan boş komşu hücrelere doğru genişlet (birleşik başlıklar)
+    const yazili=([a,b])=>satirKel.some(k=>{const c=sutunBul(k.cx);return c>=a&&c<=b});
+    for(let i=0;i<seg.length;i++){
+      if(!yazili(seg[i]))continue;
+      while(i+1<seg.length&&!yazili(seg[i+1])&&seg[i+1][0]===seg[i+1][1]&&!sinirVar(seg[i+1][0],r)){seg[i][1]=seg[i+1][1];seg.splice(i+1,1)}
+      while(i>0&&!yazili(seg[i-1])&&seg[i-1][0]===seg[i-1][1]&&!sinirVar(seg[i][0],r)){seg[i][0]=seg[i-1][0];seg.splice(i-1,1);i--}
+    }
+    // aynı segmentte boşlukla ayrılan kelimeleri yaz
+    for(const [a,b] of seg){
+      const ks=satirKel.filter(k=>{const c=sutunBul(k.cx);return c>=a&&c<=b});
+      if(!ks.length)continue;
+      hucre.set(r+","+a,{kel:ks,c2:b});
+      if(b>a)birlesik.push(colL(a+1)+(r+1)+":"+colL(b+1)+(r+1));
+    }
+  }
+
+  // renkler
+  const ic=(x0,y0,x1,y1)=>[Math.ceil(x0)+3,Math.ceil(y0)+3,Math.floor(x1)-3,Math.floor(y1)-3];
+  function zemin(x0,y0,x1,y1){
+    const [a,b,c,d]=ic(x0,y0,x1,y1);const kova=new Map();let n=0;
+    const adim=Math.max(1,Math.floor(Math.sqrt(Math.max(1,(c-a)*(d-b))/400)));
+    for(let y=b;y<=d;y+=adim)for(let x=a;x<=c;x+=adim){if(x<0||y<0||x>=W||y>=H||mask[y*W+x])continue;
+      const p=P(x,y);const key=(p[0]>>4)+","+(p[1]>>4)+","+(p[2]>>4);const v=kova.get(key)||{n:0,r:0,g:0,b:0};v.n++;v.r+=p[0];v.g+=p[1];v.b+=p[2];kova.set(key,v);n++}
+    if(!n){ // tamamen yazı: kutu kenarından örnek al
+      for(let x=a;x<=c;x+=adim){for(const y of [b,d]){if(x<0||y<0||x>=W||y>=H)continue;const p=P(x,y);const key=(p[0]>>4)+","+(p[1]>>4)+","+(p[2]>>4);const v=kova.get(key)||{n:0,r:0,g:0,b:0};v.n++;v.r+=p[0];v.g+=p[1];v.b+=p[2];kova.set(key,v);n++}}
+    }
+    let best=null;for(const v of kova.values())if(!best||v.n>best.n)best=v;
+    return best?[best.r/best.n,best.g/best.n,best.b/best.n]:[255,255,255];
+  }
+  function yaziRengi(ks,bg){
+    const rs=[],gs=[],bs=[];let ink=0,alan=0;
+    for(const k of ks){const x0=Math.max(0,Math.floor(k.x)),x1=Math.min(W-1,Math.ceil(k.x+k.w)),y0=Math.max(0,Math.floor(k.y)),y1=Math.min(H-1,Math.ceil(k.y+k.h));
+      for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){alan++;const p=P(x,y);if(cdist(p,bg)>150){ink++;if(ink%2===0){rs.push(p[0]);gs.push(p[1]);bs.push(p[2])}}}}
+    if(!rs.length)return{renk:"000000",oran:0};
+    let r=median(rs),g=median(gs),b=median(bs);
+    // koyuluğa göre en uç %30'u al (kenar yumuşatmasını atla)
+    const koyu=bg[0]+bg[1]+bg[2]>380;
+    const sira=rs.map((_,i)=>i).sort((i,j)=>koyu?(rs[i]+gs[i]+bs[i])-(rs[j]+gs[j]+bs[j]):(rs[j]+gs[j]+bs[j])-(rs[i]+gs[i]+bs[i])).slice(0,Math.max(1,Math.floor(rs.length*0.3)));
+    r=median(sira.map(i=>rs[i]));g=median(sira.map(i=>gs[i]));b=median(sira.map(i=>bs[i]));
+    if(Math.max(r,g,b)<70&&Math.max(r,g,b)-Math.min(r,g,b)<30){r=g=b=0}
+    if(Math.min(r,g,b)>215&&Math.max(r,g,b)-Math.min(r,g,b)<30){r=g=b=255}
+    return{renk:toHex(r,g,b),oran:ink/Math.max(1,alan)};
+  }
+  const beyazMi=c=>c[0]>242&&c[1]>242&&c[2]>242;
+
+  const hucreler=[];const oranlar=[];
+  const tablo=[]; // geçici
+  for(let r=0;r<R;r++)for(let c=0;c<C;c++){
+    const h=hucre.get(r+","+c);
+    const c2=h?h.c2:c;
+    const bg=zemin(sx[c],sy[r],sx[c2+1],sy[r+1]);
+    const bgHex=beyazMi(bg)?null:toHex(...bg);
+    if(!h&&!bgHex)continue;
+    let deg=null,yr={renk:"000000",oran:0},yk=0;
+    if(h){
+      const ks=[...h.kel].sort((a,b)=>Math.abs(a.cy-b.cy)>hMed*0.6?a.cy-b.cy:a.x-b.x);
+      deg=deger(ks.map(k=>k.t).join(" "));yr=yaziRengi(ks,bg);yk=median(ks.map(k=>k.h));
+      if(yr.oran)oranlar.push(yr.oran/Math.max(.5,yk/hMed));
+    }
+    tablo.push({r:r+1,c:c+1,deg,bg:bgHex,fc:yr.renk,oran:yr.oran,yk});
+  }
+  const oMed=median(oranlar)||0.2;
+  for(const t of tablo){
+    const kalin=t.deg!=null&&t.oran/Math.max(.5,t.yk/hMed)>oMed*1.12?1:0;
+    hucreler.push([t.r,t.c,t.deg,t.bg,t.fc,kalin,1]);
+  }
+
+  // sütun genişlikleri (karakter)
+  const kw=median(kel.filter(k=>k.t.length>=3).map(k=>k.w/k.t.length))||hMed*0.55;
+  const genislik=[];for(let c=0;c<C;c++)genislik.push(Math.max(3,Math.round((sx[c+1]-sx[c])/kw*1.1)));
+
+  // işletme, tarih, kasa farkı
+  const tumYazi=kel.map(k=>k.t).join(" ");
+  const kucuk=t=>t.toLocaleLowerCase("tr").replace(/ı/g,"i").replace(/i̇/g,"i");
+  let isletme=ISLETMELER.find(n=>kucuk(tumYazi).includes(kucuk(n)))||"";
+  if(/moy/i.test(isletme))isletme="Moy Cafe";else if(/dolphin/i.test(isletme))isletme="Dolphin Cafe";else if(/churroll/i.test(isletme))isletme="The Churroll";
+  let tarih="";
+  const m1=tumYazi.match(/(\d{1,2})[./-](\d{1,2})[./-](\d{4})/);
+  if(m1)tarih=`${m1[3]}-${m1[2].padStart(2,"0")}-${m1[1].padStart(2,"0")}`;
+  else{const m2=tumYazi.toLocaleLowerCase("tr").match(new RegExp("(\\d{1,2})\\s+("+AYLAR.join("|")+")\\s+(\\d{4})"));
+    if(m2)tarih=`${m2[3]}-${String(AYLAR.indexOf(m2[2])+1).padStart(2,"0")}-${m2[1].padStart(2,"0")}`}
+
+  const kontrol={};
+  const etiket=re=>hucreler.find(h=>typeof h[2]==="string"&&re.test(h[2].toLocaleUpperCase("tr")));
+  const sagdakiSayi=h=>{if(!h)return null;const s=hucreler.filter(x=>x[0]===h[0]&&x[1]>h[1]&&typeof x[2]==="number").sort((a,b)=>a[1]-b[1]);return s.length?s[0][2]:null};
+  const fark=sagdakiSayi(etiket(/EKS[İI]K|FAZLA/));
+  const ciro=sagdakiSayi(etiket(/C[İI]RO/));
+  if(typeof fark==="number"){kontrol.hesaplanan_fark=fark;kontrol.aciklama="Kasa farkı ekrandan okundu"+(typeof ciro==="number"?"; toplam ciro "+fmt(ciro)+".":".")}
+  else if(typeof ciro==="number")kontrol.aciklama="Toplam ciro "+fmt(ciro)+". Kasa farkı satırı bulunamadı.";
+  notlar.push("Değerleri görüntüyle karşılaştır; yanlış okunan hücreye dokunup düzelt.");
+
+  return{isletme:isletme||ad||"Kasa",tarih,genislik,birlesik,hucreler,kontrol,notlar};
+}
+
+/* ---------- Ekran ---------- */
+
+function renderStrip(){
+  const s=$("#strip"); s.hidden=!state.items.length; s.innerHTML="";
+  for(const it of state.items){
+    const d=document.createElement("div");d.className="thumb";
+    d.innerHTML=`<img alt=""><button aria-label="Kaldır">×</button><div class="st"></div>`;
+    d.querySelector("img").src=it.src; d.querySelector(".st").textContent=it.status;
+    d.querySelector("button").onclick=()=>{state.items=state.items.filter(x=>x!==it);renderStrip();renderResults();refreshButtons()};
+    s.append(d);
+  }
+}
+function refreshButtons(){
+  $("#dl").disabled=!state.items.some(i=>i.data)||!window.ExcelJS;
+  $("#clear").hidden=!state.items.length;
+}
+function renderResults(){
+  const box=$("#results"); box.innerHTML="";box.style.display="grid";box.style.gap="18px";
+  const done=state.items.filter(i=>i.data);
+  if(!done.length){ if(!state.items.length) box.append(exampleCard()); return; }
+  for(const it of done) box.append(card(it.data,true,it.src));
+}
+function card(d,editable,src){
+  const c=document.createElement("article");c.className="card";
+  const h=document.createElement("div");h.innerHTML=`<h2></h2><div class="meta"></div>`;
+  const h2=h.querySelector("h2");h2.textContent=d.isletme||"İşletme";
+  const meta=h.querySelector(".meta");meta.textContent=d.tarih||"tarih okunamadı — dokunup yaz (YYYY-AA-GG)";
+  if(editable){
+    h2.contentEditable="true";h2.addEventListener("blur",()=>{d.isletme=h2.textContent.trim()});
+    meta.contentEditable="true";meta.addEventListener("focus",()=>{if(!d.tarih)meta.textContent=""});
+    meta.addEventListener("blur",()=>{const v=meta.textContent.trim();d.tarih=/^\d{4}-\d{2}-\d{2}$/.test(v)?v:"";if(!d.tarih)meta.textContent="tarih okunamadı — dokunup yaz (YYYY-AA-GG)"});
+  }
+  c.append(h);
+  const k=d.kontrol||{};const pills=document.createElement("div");pills.className="check";
+  if(typeof k.hesaplanan_fark==="number"){const v=k.hesaplanan_fark,p=document.createElement("span");
+    p.className="pill "+(Math.abs(v)<1?"ok":v>0?"warn":"bad");p.textContent=Math.abs(v)<1?"Kasa tutuyor":(v>0?"Kasa fazla ":"Kasa eksik ")+fmt(Math.abs(v));pills.append(p)}
+  if(pills.children.length)c.append(pills);
+  const notes=[k.aciklama,...(d.notlar||[])].filter(Boolean);
+  if(notes.length){const ul=document.createElement("ul");ul.className="notes";for(const n of notes){const li=document.createElement("li");li.textContent=n;ul.append(li)}c.append(ul)}
+  c.append(grid(d,editable));
+  if(src){const det=document.createElement("details");det.innerHTML="<summary>Ekran görüntüsünü göster</summary><img alt=''>";det.querySelector("img").src=src;c.append(det)}
+  if(editable){const p=document.createElement("p");p.className="hint";p.textContent="Bu önizleme kaydedilecek Excel'in aynısıdır. Değeri düzeltmek için hücreye dokun.";c.append(p)}
+  return c;
+}
+function grid(d,editable){
+  const cells=d.hucreler||[];const map=new Map();let R=0,C=0;
+  cells.forEach((x,i)=>{const r=+x[0],c=+x[1];if(!(r>0&&c>0))return;map.set(r+","+c,i);R=Math.max(R,r);C=Math.max(C,c)});
+  const span=new Map(),hidden=new Set();
+  for(const m of d.birlesik||[]){const [a,b]=String(m).split(":");if(!b)continue;try{const p=parseRef(a),q=parseRef(b);
+    span.set(p.r+","+p.c,{rs:q.r-p.r+1,cs:q.c-p.c+1});for(let r=p.r;r<=q.r;r++)for(let c=p.c;c<=q.c;c++)if(r!==p.r||c!==p.c)hidden.add(r+","+c);R=Math.max(R,q.r);C=Math.max(C,q.c)}catch(e){}}
+  const w=document.createElement("div");w.className="tbl xl";const t=document.createElement("table");
+  const cg=document.createElement("colgroup");for(let c=1;c<=C;c++){const col=document.createElement("col");col.style.width=((d.genislik?.[c-1]||10)*7+10)+"px";cg.append(col)}t.append(cg);
+  for(let r=1;r<=R;r++){const tr=document.createElement("tr");
+    for(let c=1;c<=C;c++){const key=r+","+c;if(hidden.has(key))continue;const td=document.createElement("td");
+      const sp=span.get(key);if(sp){td.rowSpan=sp.rs;td.colSpan=sp.cs}
+      let i=map.get(key);
+      if(i===undefined&&editable){cells.push([r,c,null,null,"000000",0,0]);i=cells.length-1;map.set(key,i)}
+      if(i!==undefined){const x=cells[i];const bg=hex(x[3]),fc=hex(x[4]);
+        if(bg)td.style.background="#"+bg;if(fc)td.style.color="#"+fc;if(x[5])td.style.fontWeight="700";if(x[6])td.classList.add("b");
+        if(typeof x[2]==="number")td.classList.add("num");td.textContent=fmt(x[2]);
+        if(editable){td.contentEditable="true";td.addEventListener("blur",()=>{const nv=parseNum(td.textContent);x[2]=nv;td.classList.toggle("num",typeof nv==="number");td.textContent=fmt(nv)})}}
+      tr.append(td)}
+    t.append(tr)}
+  w.append(t);return w;
+}
+function exampleCard(){
+  const Y="FFFF00",R="FF0000",G="E7E6E6";
+  const ex={isletme:"Örnek: Dolphin Cafe",tarih:"2026-11-08",genislik:[24,30,16],birlesik:["A5:C5"],
+    hucreler:[[1,2,"TARİH",null,"000000",1,1],[1,3,"8 Kasım 2026 Pazar",Y,"000000",1,1],[2,2,"TOPLAM CİRO",null,"000000",1,1],[2,3,39150,Y,"000000",1,1],
+      [3,2,"NAKİT TOP. ( OTOMATİK )",null,"7030A0",1,1],[3,3,5805,null,"7030A0",1,1],[4,2,"KASA EKSİK \\ FAZLA",null,"7030A0",1,1],[4,3,50,null,"7030A0",1,1],
+      [5,1,"GÜNLÜK KASADAN PERSONEL GİDERLERİ",G,"000000",1,1],[6,1,"PERSONEL · GARSON PART",null,"000000",0,1],[6,2,"MUSTAFA SERİM",Y,"000000",1,1],[6,3,990,Y,"000000",0,1],
+      [7,1,"PERSONEL · BARİSTA",null,"000000",0,1],[7,2,"EDA KUZDAN",Y,"000000",1,1],[7,3,935,Y,"000000",0,1],[8,1,"ÖDEME TÜRÜ",R,"FFFFFF",1,1]],
+    kontrol:{hesaplanan_fark:50,aciklama:"Kasa farkı ekrandan okundu."},notlar:[]};
+  const c=card(ex,false);const tag=document.createElement("span");tag.className="sample-tag";tag.textContent="Örnek çıktı";c.prepend(tag);return c;
+}
+
+async function toXlsx(){
+  const wb=new ExcelJS.Workbook();const used=new Set();
+  const thin={style:"thin",color:{argb:"FF8C8C8C"}};
+  for(const it of state.items.filter(i=>i.data)){
+    const d=it.data;
+    let name=((d.tarih||"")+" "+(d.isletme||"Kasa")).replace(/[\\\/\?\*\[\]:]/g,"").trim().slice(0,31)||"Kasa";
+    let n=name,k=2;while(used.has(n))n=name.slice(0,28)+" "+k++;used.add(n);
+    const ws=wb.addWorksheet(n,{views:[{showGridLines:false}]});
+    (d.genislik||[]).forEach((wd,i)=>{ws.getColumn(i+1).width=Math.max(3,Math.min(60,+wd||10))});
+    for(const x of d.hucreler||[]){const r=+x[0],c=+x[1];if(!(r>0&&c>0))continue;
+      if(x[2]==null&&!hex(x[3])&&!x[6])continue;
+      const cell=ws.getCell(r,c);if(x[2]!==null&&x[2]!==undefined)cell.value=x[2];
+      const bg=hex(x[3]),fc=hex(x[4]);
+      if(bg)cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF"+bg}};
+      cell.font={name:"Calibri",size:9,bold:!!x[5],color:{argb:"FF"+(fc||"000000")}};
+      cell.alignment={vertical:"middle",horizontal:typeof x[2]==="number"?"right":"center",wrapText:true};
+      if(typeof x[2]==="number")cell.numFmt="#,##0.00";
+      if(x[6])cell.border={top:thin,left:thin,bottom:thin,right:thin};
+    }
+    for(const m of d.birlesik||[]){try{ws.mergeCells(m)}catch(e){}}
+    const notes=[d.kontrol?.aciklama].filter(Boolean);
+    if(notes.length){let r=ws.rowCount+2;ws.getCell(r,1).value="NOTLAR";ws.getCell(r,1).font={bold:true,size:9};for(const t of notes){r++;ws.getCell(r,1).value=t;ws.getCell(r,1).font={italic:true,size:9,color:{argb:"FFC00000"}}}}
+  }
+  return wb.xlsx.writeBuffer();
+}
+function b64(buf){const u=new Uint8Array(buf);let s="";const N=0x8000;for(let i=0;i<u.length;i+=N)s+=String.fromCharCode.apply(null,u.subarray(i,i+N));return btoa(s)}
+
+/* ---------- Uygulama ile konuşma ---------- */
+
+$("#pick").onclick=()=>{setStatus("Görüntü seçiliyor…");rn({tip:"sec"})};
+$("#dl").onclick=async()=>{
+  document.activeElement&&document.activeElement.blur();
+  try{
+    const buf=await toXlsx();
+    const first=state.items.find(i=>i.data)?.data||{};
+    const ad=((first.tarih||"kasa")+" "+(first.isletme||"")).trim().replace(/[\\\/:*?"<>|]/g,"")+".xlsx";
+    rn({tip:"excel",ad,veri:b64(buf)});
+  }catch(e){setStatus("Excel hazırlanamadı: "+(e.message||e),true)}
+};
+$("#clear").onclick=()=>{state.items=[];renderStrip();renderResults();refreshButtons();setStatus("")};
+
+// Uygulama, seçilen her görüntü için bunu çağırır
+window.kasaGoruntu=async(g)=>{
+  const it={id:g.id,ad:g.ad||"",src:g.src,status:"okunuyor…",data:null};
+  state.items.push(it);renderStrip();refreshButtons();
+  try{
+    it.data=await tabloKur(g.src,g.ocr,"");
+    it.status="tamam";setStatus("Okuma bitti. Hücreleri kontrol edip Excel'e kaydet.");
+  }catch(e){it.status="hata";setStatus((e&&e.message)||"Görüntü okunamadı",true)}
+  renderStrip();renderResults();refreshButtons();
+};
+window.kasaDurum=(t,err)=>setStatus(t,err);
+
+renderResults();refreshButtons();
+</script>
+</body>
+</html>
