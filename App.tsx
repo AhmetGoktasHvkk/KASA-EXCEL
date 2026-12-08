@@ -1,143 +1,69 @@
-import { useRef } from "react";
-import { Alert, StyleSheet, useColorScheme } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Linking, Pressable, StyleSheet, Text, useColorScheme, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { WebView, WebViewMessageEvent } from "react-native-webview";
-import * as ImagePicker from "expo-image-picker";
-import * as FileSystem from "expo-file-system/legacy";
-import * as Sharing from "expo-sharing";
-import TextRecognition from "@react-native-ml-kit/text-recognition";
-import kasaHtml from "./src/kasaHtml";
+import * as WebBrowser from "expo-web-browser";
 
-const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-const KLASOR_DOSYASI = FileSystem.documentDirectory + "kayit-klasoru.txt";
+// Claude'daki "Kasa Görüntüsü → Excel" sayfası: kasa ekran görüntüsünü okuyup Excel'e çevirir.
+const AJANDA = "https://claude.ai/artifact/3tJShJt7XWpYqvo5TvsQuZ";
 
-type Kutu = [number, number, number, number];
-
+// Sayfa, telefonun Chrome'unun uygulama içi sekmesinde açılır.
+// Chrome'da Claude'a zaten girişliysen tekrar giriş istemez; Google ile giriş de çalışır.
 export default function App() {
-  const web = useRef<WebView>(null);
   const koyu = useColorScheme() === "dark";
-  const zemin = koyu ? "#0e1514" : "#f3f6f5";
+  const zemin = koyu ? "#0E1520" : "#E8ECF2";
+  const yazi = koyu ? "#E8EDF5" : "#14213A";
+  const acik = useRef(false);
+  const [hata, setHata] = useState(false);
 
-  const sayfaya = (fn: string, ...arg: unknown[]) =>
-    web.current?.injectJavaScript(`window.${fn}(${arg.map((a) => JSON.stringify(a)).join(",")});true;`);
-
-  async function goruntuSec() {
-    const sonuc = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsMultipleSelection: true,
-      selectionLimit: 10,
-      base64: true,
-      quality: 1,
-      exif: false,
-    });
-    if (sonuc.canceled || !sonuc.assets?.length) {
-      sayfaya("kasaDurum", "");
-      return;
-    }
-    let sira = 0;
-    for (const a of sonuc.assets) {
-      sira++;
-      sayfaya("kasaDurum", `${sira}/${sonuc.assets.length} okunuyor…`);
+  const ac = useCallback(async () => {
+    if (acik.current) return;
+    acik.current = true;
+    setHata(false);
+    try {
+      await WebBrowser.openBrowserAsync(AJANDA, {
+        toolbarColor: zemin,
+        controlsColor: koyu ? "#6FCF97" : "#1D6F42",
+        showTitle: false,
+        enableBarCollapsing: true,
+        createTask: false,
+      });
+    } catch {
+      // Uygulama içi sekme açılamazsa normal tarayıcıda aç
       try {
-        const okuma = await TextRecognition.recognize(a.uri);
-        const kutu = (f?: { left: number; top: number; width: number; height: number }): Kutu | null =>
-          f ? [f.left, f.top, f.width, f.height] : null;
-        const ocr = okuma.blocks.flatMap((b) =>
-          b.lines.map((l) => ({
-            t: l.text,
-            k: kutu(l.frame),
-            e: l.elements.map((e) => ({ t: e.text, k: kutu(e.frame) })),
-          }))
-        );
-        const tur = a.mimeType || "image/jpeg";
-        sayfaya("kasaGoruntu", { id: Date.now() + sira, ad: a.fileName || "", src: `data:${tur};base64,${a.base64}`, ocr });
-      } catch (e: any) {
-        sayfaya("kasaDurum", "Görüntü okunamadı: " + (e?.message ?? e), true);
+        await Linking.openURL(AJANDA);
+      } catch {
+        setHata(true);
       }
+    } finally {
+      acik.current = false;
     }
-  }
+  }, [zemin, koyu]);
 
-  async function klasoreYaz(ad: string, veri: string, yeniKlasor = false): Promise<boolean> {
-    const SAF = FileSystem.StorageAccessFramework;
-    let klasor = "";
-    if (!yeniKlasor) {
-      try {
-        klasor = (await FileSystem.readAsStringAsync(KLASOR_DOSYASI)).trim();
-      } catch {}
-    }
-    if (!klasor) {
-      const izin = await SAF.requestDirectoryPermissionsAsync();
-      if (!izin.granted) return false;
-      klasor = izin.directoryUri;
-      await FileSystem.writeAsStringAsync(KLASOR_DOSYASI, klasor);
-    }
-    try {
-      const uri = await SAF.createFileAsync(klasor, ad.replace(/\.xlsx$/i, ""), XLSX);
-      await FileSystem.writeAsStringAsync(uri, veri, { encoding: FileSystem.EncodingType.Base64 });
-      return true;
-    } catch {
-      if (!yeniKlasor) return klasoreYaz(ad, veri, true); // izin düşmüşse klasörü yeniden sor
-      throw new Error("Dosya yazılamadı");
-    }
-  }
-
-  async function paylas(ad: string, veri: string) {
-    const yol = FileSystem.cacheDirectory + ad;
-    await FileSystem.writeAsStringAsync(yol, veri, { encoding: FileSystem.EncodingType.Base64 });
-    await Sharing.shareAsync(yol, { mimeType: XLSX, dialogTitle: ad, UTI: "org.openxmlformats.spreadsheetml.sheet" });
-  }
-
-  function excel(ad: string, veri: string) {
-    Alert.alert("Excel hazır", ad, [
-      {
-        text: "Paylaş",
-        onPress: () => paylas(ad, veri).catch((e) => sayfaya("kasaDurum", "Paylaşılamadı: " + e?.message, true)),
-      },
-      {
-        text: "Telefona kaydet",
-        onPress: async () => {
-          try {
-            const ok = await klasoreYaz(ad, veri);
-            sayfaya("kasaDurum", ok ? `${ad} kaydedildi.` : "Kaydetme iptal edildi.", !ok);
-          } catch (e: any) {
-            sayfaya("kasaDurum", "Kaydedilemedi: " + (e?.message ?? e), true);
-          }
-        },
-      },
-      { text: "Vazgeç", style: "cancel" },
-    ]);
-  }
-
-  const mesaj = (e: WebViewMessageEvent) => {
-    let m: any;
-    try {
-      m = JSON.parse(e.nativeEvent.data);
-    } catch {
-      return;
-    }
-    if (m.tip === "sec") goruntuSec().catch((err) => sayfaya("kasaDurum", "Seçilemedi: " + err?.message, true));
-    else if (m.tip === "excel") excel(m.ad, m.veri);
-  };
+  // Uygulama açılınca sayfayı hemen aç
+  useEffect(() => {
+    ac();
+  }, []);
 
   return (
-    <SafeAreaProvider>
+    <View style={[s.kok, { backgroundColor: zemin }]}>
       <StatusBar style={koyu ? "light" : "dark"} />
-      <SafeAreaView style={[s.kok, { backgroundColor: zemin }]}>
-        <WebView
-          ref={web}
-          source={{ html: kasaHtml, baseUrl: "https://kasa-excel.app/" }}
-          originWhitelist={["*"]}
-          javaScriptEnabled
-          domStorageEnabled
-          textZoom={100}
-          style={{ backgroundColor: zemin }}
-          onMessage={mesaj}
-          setSupportMultipleWindows={false}
-        />
-      </SafeAreaView>
-    </SafeAreaProvider>
+      <Text style={[s.baslik, { color: yazi }]}>Kasa Görüntüsü → Excel</Text>
+      <Text style={[s.aciklama, { color: yazi }]}>
+        {hata
+          ? "Sayfa açılamadı. İnternet bağlantını kontrol edip tekrar dene."
+          : "Sayfa Chrome içinde açılır. Ekran görüntüsünü seç, Excel olarak indir."}
+      </Text>
+      <Pressable style={s.dugme} onPress={ac}>
+        <Text style={s.dugmeYazi}>Aç</Text>
+      </Pressable>
+    </View>
   );
 }
 
-const s = StyleSheet.create({ kok: { flex: 1 } });
+const s = StyleSheet.create({
+  kok: { flex: 1, alignItems: "center", justifyContent: "center", padding: 28 },
+  baslik: { fontSize: 24, fontWeight: "800", marginBottom: 10 },
+  aciklama: { fontSize: 15, textAlign: "center", lineHeight: 22, opacity: 0.8 },
+  dugme: { marginTop: 22, backgroundColor: "#1D6F42", paddingHorizontal: 26, paddingVertical: 13, borderRadius: 10 },
+  dugmeYazi: { color: "#fff", fontWeight: "700", fontSize: 16 },
+});
